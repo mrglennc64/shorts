@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Short {
+  id               String          @id @default(cuid())
+  title            String          @default("Untitled short")
+  status           String          @default("draft")
+  // draft | scripting | script_ready | approved | planning_broll | broll_planned | rendered | failed
+  format           String          @default("standard") // standard | promotion | interview
+  targetLengthSec  Int             @default(60)
+  direction        String?
+  model            String          @default("anthropic/claude-sonnet-4.5")
+  rating           Int             @default(0)
+  inProduction     Boolean         @default(false)
+  archived         Boolean         @default(false)
+  costUsd          Float           @default(0)
+  tokensUsed       Int             @default(0)
+  currentVersionId String?
+  error            String?
+  sources          Source[]
+  versions         ScriptVersion[]
+  brollItems       BrollItem[]
+  jobs             Job[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+}
+
+model Source {
+  id        String   @id @default(cuid())
+  shortId   String
+  short     Short    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  kind      String // url | text | file
+  url       String?
+  filename  String?
+  content   String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model ScriptVersion {
+  id          String   @id @default(cuid())
+  shortId     String
+  short       Short    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  index       Int // v1, v2, ...
+  model       String
+  contentJson String // {title, segments:[{kind, speaker?, text}], factCheck:[{claim, note}]}
+  wordCount   Int      @default(0)
+  estReadSec  Int      @default(0)
+  tokensIn    Int      @default(0)
+  tokensOut   Int      @default(0)
+  costUsd     Float    @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model BrollItem {
+  id             String   @id @default(cuid())
+  shortId        String
+  short          Short    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  versionId      String
+  segIndex       Int
+  timeRange      String   @default("")
+  kind           String   @default("motion-graphic")
+  // motion-graphic | animation | source-receipt | text-highlight | ui-callout
+  title          String   @default("")
+  rationale      String   @default("")
+  prompt         String   @default("")
+  footagePrompts String   @default("[]") // JSON array of Seedance/Veo prompts
+  durationSec    Int      @default(6)
+  status         String   @default("planned") // planned | generating | rendered | failed
+  componentPath  String?
+  outputPath     String?
+  qaJson         String   @default("{}")
+  decision       String? // keep | reject | winner
+  error          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  type       String // ingest_and_script | regenerate_script | plan_broll | generate_broll | ping
+  shortId    String?
+  short      Short?    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  payload    String    @default("{}")
+  status     String    @default("queued") // queued | running | done | failed
+  progress   Float     @default(0)
+  attempts   Int       @default(0)
+  error      String?
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+}

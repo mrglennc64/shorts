@@ -6,21 +6,40 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "worker": "tsx watch worker/index.ts",
+    "all": "concurrently -n web,worker -c blue,green \"next dev\" \"tsx watch worker/index.ts\"",
+    "studio": "remotion studio remotion/index.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.110.0",
+    "@prisma/client": "^6.19.3",
+    "@remotion/bundler": "^4.0.484",
+    "@remotion/captions": "^4.0.484",
+    "@remotion/cli": "^4.0.484",
+    "@remotion/media-utils": "^4.0.484",
+    "@remotion/player": "^4.0.484",
+    "@remotion/renderer": "^4.0.484",
+    "@remotion/transitions": "^4.0.484",
+    "iron-session": "^8.0.4",
     "next": "16.2.10",
+    "pdf-parse": "^2.4.5",
+    "prisma": "^6.19.3",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "remotion": "^4.0.484",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "concurrently": "^10.0.3",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "tailwindcss": "^4",
+    "tsx": "^4.23.0",
     "typescript": "^5"
   }
 }
