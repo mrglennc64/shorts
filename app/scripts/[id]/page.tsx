@@ -39,6 +39,15 @@ type JobRow = {
   error: string | null;
   createdAt: string;
 };
+type AvatarRender = {
+  id: string;
+  status: string;
+  progress: number;
+  durationSec: number | null;
+  outputPath: string | null;
+  error: string | null;
+  createdAt: string;
+};
 type ShortDetail = {
   id: string;
   title: string;
@@ -54,6 +63,7 @@ type ShortDetail = {
   sources: { id: string; kind: string; url: string | null; filename: string | null }[];
   versions: Version[];
   brollItems: Broll[];
+  avatarRenders: AvatarRender[];
   jobs: JobRow[];
 };
 type ModelInfo = { id: string; name: string };
@@ -61,7 +71,7 @@ type ModelInfo = { id: string; name: string };
 export default function ScriptPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: short, refresh } = usePolling<ShortDetail>(`/api/shorts/${id}`, 2000);
-  const [tab, setTab] = useState<"script" | "broll" | "runs">("script");
+  const [tab, setTab] = useState<"script" | "broll" | "avatar" | "runs">("script");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [regenModel, setRegenModel] = useState("");
 
@@ -119,13 +129,13 @@ export default function ScriptPage({ params }: { params: Promise<{ id: string }>
       )}
 
       <div className="mt-6 flex gap-2">
-        {(["script", "broll", "runs"] as const).map((t) => (
+        {(["script", "broll", "avatar", "runs"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
             className={`btn ${tab === t ? "btn-dark" : ""}`}
           >
-            {t === "script" ? "▤ Script" : t === "broll" ? "🎞 B-roll" : "☰ Runs"}
+            {t === "script" ? "▤ Script" : t === "broll" ? "🎞 B-roll" : t === "avatar" ? "🧑‍💼 Avatar" : "☰ Runs"}
           </button>
         ))}
       </div>
@@ -144,6 +154,7 @@ export default function ScriptPage({ params }: { params: Promise<{ id: string }>
         />
       )}
       {tab === "broll" && <BrollTab short={short} busy={busy} onPost={post} refresh={refresh} />}
+      {tab === "avatar" && <AvatarTab short={short} busy={busy} onPost={post} />}
       {tab === "runs" && <RunsTab jobs={short.jobs} />}
     </div>
   );
@@ -496,6 +507,76 @@ function BrollTab({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function AvatarTab({
+  short,
+  busy,
+  onPost,
+}: {
+  short: ShortDetail;
+  busy: boolean;
+  onPost: (p: string, b?: unknown) => Promise<void>;
+}) {
+  if (!short.currentVersionId) {
+    return (
+      <div className="card mt-6 p-16 text-center text-sm text-[var(--muted)]">
+        Write and approve a script before generating an avatar video.
+      </div>
+    );
+  }
+
+  const render = short.avatarRenders[0];
+  const inFlight = render && !["completed", "failed"].includes(render.status);
+
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-[280px_1fr]">
+      <div className="w-full">
+        {render?.outputPath ? (
+          <video
+            src={`/api/media/${render.outputPath}`}
+            controls
+            loop
+            className="aspect-[9/16] w-full rounded-xl border border-[var(--line)] bg-black object-contain"
+          />
+        ) : (
+          <div className="flex aspect-[9/16] w-full items-center justify-center rounded-xl border-2 border-dashed border-[var(--line)] text-xs text-[var(--muted)]">
+            {inFlight ? `${render.status}…` : "not rendered yet"}
+          </div>
+        )}
+      </div>
+
+      <div className="card p-6">
+        <h3 className="text-xl font-black leading-tight">AI Avatar Video</h3>
+        <p className="mt-1 text-sm text-[var(--muted)]">
+          Sends the whole approved script to AvatarForge as one scene per segment and renders a single
+          avatar-narrated MP4 — an alternative to recording it yourself.
+        </p>
+
+        {render && (
+          <div className="mt-4 flex items-center gap-3">
+            <span className={`chip ${render.status === "completed" ? "bg-emerald-100 text-emerald-800" : render.status === "failed" ? "bg-red-100 text-red-800" : "pulse bg-amber-100 text-amber-800"}`}>
+              {render.status}
+            </span>
+            <div className="h-2 w-32 overflow-hidden rounded bg-stone-200">
+              <div className="h-full bg-[var(--accent)]" style={{ width: `${Math.round(render.progress * 100)}%` }} />
+            </div>
+          </div>
+        )}
+        {render?.error && (
+          <p className="mt-2 rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-800">{render.error}</p>
+        )}
+
+        <button
+          className="btn btn-primary mt-4"
+          disabled={busy || inFlight}
+          onClick={() => onPost(`/api/shorts/${short.id}/avatar/generate`)}
+        >
+          {render ? "⟳ Regenerate avatar video" : "✦ Generate avatar video"}
+        </button>
+      </div>
     </div>
   );
 }

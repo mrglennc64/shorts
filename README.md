@@ -21,8 +21,13 @@ Open the printed localhost URL (port 3000, or the next free port). Log in with `
 | `AUTH_PASSWORD` | shared team password |
 | `SESSION_SECRET` | 32+ char random string for session cookies |
 | `STORAGE_DIR` | where rendered clips are written (keep the path short) |
+| `AVATARFORGE_BASE_URL` | Base URL of an AvatarForge deployment, e.g. `https://heyg.usesmpt.com` |
+| `AVATARFORGE_API_KEY` | Shared `X-Api-Key` value AvatarForge's gateway expects |
+| `AVATARFORGE_DEFAULT_AVATAR_ID` | Pre-registered avatar to use for avatar-video renders |
+| `AVATARFORGE_DEFAULT_VOICE_ID` | Pre-registered cloned voice to use for avatar-video renders |
+| `MOCK_AVATARFORGE` | `1` = run the avatar-video pipeline with canned fixtures/timers, no key or network needed |
 
-Set `MOCK_LLM=""` once you add a real key.
+Set `MOCK_LLM=""` once you add a real key. Same for `MOCK_AVATARFORGE` once AvatarForge is deployed and an avatar+voice are registered.
 
 ## How it works
 

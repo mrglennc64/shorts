@@ -12,6 +12,7 @@ model Short {
   title            String          @default("Untitled short")
   status           String          @default("draft")
   // draft | scripting | script_ready | approved | planning_broll | broll_planned | rendered | failed
+  // | generating_avatar | avatar_ready
   format           String          @default("standard") // standard | promotion | interview
   targetLengthSec  Int             @default(60)
   direction        String?
@@ -26,6 +27,7 @@ model Short {
   sources          Source[]
   versions         ScriptVersion[]
   brollItems       BrollItem[]
+  avatarRenders    AvatarRender[]
   jobs             Job[]
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
@@ -81,9 +83,31 @@ model BrollItem {
   updatedAt      DateTime @updatedAt
 }
 
+model AvatarRender {
+  id             String   @id @default(cuid())
+  shortId        String
+  short          Short    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+  versionId      String
+  avatarId       String
+  voiceId        String
+  sceneGraphJson String   @default("{}") // exact submitted VideoRequest body, for audit/replay
+  externalJobId  String?
+  status         String   @default("queued")
+  // queued | submitted | synthesizing | rendering | compositing | completed | failed
+  progress       Float    @default(0)
+  durationSec    Float?
+  outputPath     String?
+  error          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([shortId])
+  @@index([externalJobId])
+}
+
 model Job {
   id         String    @id @default(cuid())
-  type       String // ingest_and_script | regenerate_script | plan_broll | generate_broll | ping
+  type       String // ingest_and_script | regenerate_script | plan_broll | generate_broll | generate_avatar | check_avatar_status | ping
   shortId    String?
   short      Short?    @relation(fields: [shortId], references: [id], onDelete: Cascade)
   payload    String    @default("{}")

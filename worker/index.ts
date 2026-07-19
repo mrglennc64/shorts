@@ -7,7 +7,14 @@ try {
 }
 
 import { db, ensureWal } from "../lib/db";
-import { ingestAndScript, regenerateScript, planBroll, generateBroll } from "./handlers";
+import {
+  ingestAndScript,
+  regenerateScript,
+  planBroll,
+  generateBroll,
+  generateAvatar,
+  checkAvatarStatus,
+} from "./handlers";
 
 const POLL_MS = 2000;
 const MAX_ATTEMPTS = 2;
@@ -25,6 +32,8 @@ const handlers: Record<
   regenerate_script: regenerateScript,
   plan_broll: planBroll,
   generate_broll: generateBroll,
+  generate_avatar: generateAvatar,
+  check_avatar_status: checkAvatarStatus,
   ping: async ({ setProgress }) => {
     await setProgress(0.5);
     await new Promise((r) => setTimeout(r, 500));
@@ -73,7 +82,13 @@ async function runJob(job: { id: string; type: string; shortId: string | null; p
         ? { status: "queued", error: message }
         : { status: "failed", error: message, finishedAt: new Date() },
     });
-    if (!retry && job.shortId && job.type !== "generate_broll") {
+    if (
+      !retry &&
+      job.shortId &&
+      job.type !== "generate_broll" &&
+      job.type !== "generate_avatar" &&
+      job.type !== "check_avatar_status"
+    ) {
       await db.short
         .update({ where: { id: job.shortId }, data: { status: "failed", error: message } })
         .catch(() => {});

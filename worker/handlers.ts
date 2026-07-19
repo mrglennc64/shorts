@@ -23,6 +23,13 @@ import {
   writeGeneratedComponent,
   renderBrollClip,
 } from "./render";
+import {
+  submitAvatarVideo,
+  getAvatarJobStatus,
+  downloadAvatarVideo,
+} from "../lib/avatarforge";
+
+const MAX_AVATAR_POLL_ATTEMPTS = 60; // ~15 min at an 8s poll interval
 
 type JobCtx = {
   jobId: string;
@@ -240,4 +247,106 @@ export async function generateBroll(ctx: JobCtx) {
     });
     throw err;
   }
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Submits the whole script to AvatarForge as one scene graph, then hands off
+ * to check_avatar_status for polling — this handler must return quickly so it
+ * doesn't occupy the worker's only slot for the render's full duration. */
+export async function generateAvatar(ctx: JobCtx) {
+  const renderId = ctx.payload.avatarRenderId as string;
+  const render = await db.avatarRender.findUniqueOrThrow({ where: { id: renderId } });
+  const version = await db.scriptVersion.findUniqueOrThrow({ where: { id: render.versionId } });
+  const content = ScriptContentSchema.parse(JSON.parse(version.contentJson));
+
+  const { jobId, sceneGraph } = await submitAvatarVideo({
+    title: content.title,
+    segments: content.segments,
+    avatarId: render.avatarId,
+    voiceId: render.voiceId,
+  });
+
+  await db.avatarRender.update({
+    where: { id: renderId },
+    data: {
+      externalJobId: jobId,
+      status: "submitted",
+      sceneGraphJson: JSON.stringify(sceneGraph),
+    },
+  });
+  await db.job.create({
+    data: {
+      type: "check_avatar_status",
+      shortId: ctx.shortId,
+      payload: JSON.stringify({ avatarRenderId: renderId, pollCount: 0 }),
+    },
+  });
+}
+
+/** Polls AvatarForge once, then either finalizes the render or re-enqueues
+ * itself — this is what avoids blocking the worker for the whole render duration. */
+export async function checkAvatarStatus(ctx: JobCtx) {
+  const renderId = ctx.payload.avatarRenderId as string;
+  const pollCount = (ctx.payload.pollCount as number) ?? 0;
+  await sleep(8000);
+
+  const render = await db.avatarRender.findUniqueOrThrow({ where: { id: renderId } });
+  if (render.status === "completed" || render.status === "failed") return; // already finalized
+
+  // A transient error here (e.g. network blip) is treated the same as a non-terminal
+  // status below — re-enqueue and try again — rather than throwing, which would leave
+  // the render stuck forever since check_avatar_status is excluded from the generic
+  // Job-failure -> Short-failure propagation in runJob.
+  let jobStatus: Awaited<ReturnType<typeof getAvatarJobStatus>> | null = null;
+  try {
+    jobStatus = await getAvatarJobStatus(render.externalJobId!);
+  } catch (err) {
+    console.error(`[worker] check_avatar_status poll failed for ${renderId}:`, err);
+  }
+  if (jobStatus) {
+    await db.avatarRender.update({
+      where: { id: renderId },
+      data: { status: jobStatus.status, progress: jobStatus.progress },
+    });
+  }
+
+  if (jobStatus?.status === "completed") {
+    const outputLocation = storagePath("renders", render.shortId, `${renderId}.mp4`);
+    await downloadAvatarVideo(jobStatus.videoUrl!, outputLocation);
+    await db.avatarRender.update({
+      where: { id: renderId },
+      data: {
+        status: "completed",
+        outputPath: relToStorage(outputLocation),
+        durationSec: jobStatus.durationSec,
+      },
+    });
+    await db.short.update({ where: { id: render.shortId }, data: { status: "avatar_ready" } });
+    return;
+  }
+
+  if (jobStatus?.status === "failed") {
+    const error = jobStatus.error ?? "AvatarForge render failed";
+    await db.avatarRender.update({ where: { id: renderId }, data: { status: "failed", error } });
+    await db.short.update({ where: { id: render.shortId }, data: { status: "approved", error } });
+    return;
+  }
+
+  if (pollCount + 1 >= MAX_AVATAR_POLL_ATTEMPTS) {
+    const error = "Timed out waiting for AvatarForge";
+    await db.avatarRender.update({ where: { id: renderId }, data: { status: "failed", error } });
+    await db.short.update({ where: { id: render.shortId }, data: { status: "approved", error } });
+    return;
+  }
+
+  await db.job.create({
+    data: {
+      type: "check_avatar_status",
+      shortId: ctx.shortId,
+      payload: JSON.stringify({ avatarRenderId: renderId, pollCount: pollCount + 1 }),
+    },
+  });
 }

@@ -12,6 +12,7 @@ export async function GET(_req: Request, { params }: Params) {
       sources: true,
       versions: { orderBy: { index: "desc" } },
       brollItems: { orderBy: { segIndex: "asc" } },
+      avatarRenders: { orderBy: { createdAt: "desc" } },
       jobs: { orderBy: { createdAt: "desc" }, take: 30 },
     },
   });
